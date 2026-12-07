@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "callink-mobile",
+    "name": "Callink",
     "slug": "callink-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -17,7 +17,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.tfshorifulislam2.callinkmobile"
     },
     "web": {
       "output": "server",
@@ -28,15 +29,26 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#0B1220",
+          "image": "./assets/images/callink-splash-icon.png",
+          "imageWidth": 156
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "0b9436aa-6735-4f8f-a42d-901522c01ebb"
+      }
     }
   }
 }
