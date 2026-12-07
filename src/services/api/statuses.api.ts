@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/constants/api';
 import type { PaginatedStatuses, StatusItem } from '@/types/chat';
-import { apiRequest } from './client';
+import { ApiError, apiRequest, getApiAccessToken } from './client';
 
 type DataResponse<T> = {
   success: boolean;
@@ -35,7 +35,7 @@ export async function getPublicStatuses(params?: {
     method: 'GET',
     query: {
       page: params?.page ?? 1,
-      limit: params?.limit ?? 20,
+      limit: params?.limit ?? 10,
       userId: params?.userId,
       excludeMine: params?.excludeMine ? 'true' : undefined,
     },
@@ -45,6 +45,14 @@ export async function getPublicStatuses(params?: {
     items: response.data,
     pagination: response.pagination,
   };
+}
+
+export async function getStatusById(statusId: string): Promise<StatusItem> {
+  const response = await apiRequest<DataResponse<StatusItem>>(
+    `/statuses/${encodeURIComponent(statusId)}`,
+    { method: 'GET' }
+  );
+  return response.data;
 }
 
 export async function createTextStatus(input: {
@@ -58,6 +66,74 @@ export async function createTextStatus(input: {
   return response.data;
 }
 
+export async function createImageStatus(
+  input: {
+    uri: string;
+    fileName: string;
+    mimeType: string;
+    caption?: string;
+  },
+  onProgress?: (percent: number) => void
+): Promise<StatusItem> {
+  const fileRes = await fetch(input.uri);
+  const blob = await fileRes.blob();
+
+  return new Promise((resolve, reject) => {
+    const params = new URLSearchParams();
+    params.set('fileName', input.fileName || 'status.jpg');
+    if (input.caption?.trim()) {
+      params.set('caption', input.caption.trim());
+    }
+
+    const url = `${API_BASE_URL}/statuses/image?${params.toString()}`;
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+
+    const token = getApiAccessToken();
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+    xhr.setRequestHeader('Content-Type', input.mimeType || blob.type || 'image/jpeg');
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0 && onProgress) {
+        onProgress(Math.min(95, Math.round((event.loaded / event.total) * 95)));
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText) as {
+          success?: boolean;
+          data?: StatusItem;
+          message?: string;
+          code?: string;
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && parsed.data) {
+          onProgress?.(100);
+          resolve(parsed.data);
+          return;
+        }
+        reject(
+          new ApiError(
+            parsed.message || `Status upload failed (${xhr.status})`,
+            xhr.status,
+            parsed.code
+          )
+        );
+      } catch {
+        reject(new ApiError(`Status upload failed (${xhr.status})`, xhr.status));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new ApiError('Network error during status upload', 0, 'NETWORK_ERROR'));
+    };
+
+    xhr.send(blob);
+  });
+}
+
 export async function deleteStatus(statusId: string): Promise<void> {
   await apiRequest<{ success: boolean }>(
     `/statuses/${encodeURIComponent(statusId)}`,
@@ -65,7 +141,23 @@ export async function deleteStatus(statusId: string): Promise<void> {
   );
 }
 
-export async function toggleStatusReaction(statusId: string): Promise<{
+export async function shareStatus(
+  statusId: string,
+  conversationIds: string[]
+): Promise<{ status: StatusItem; conversationIds: string[] }> {
+  const response = await apiRequest<
+    DataResponse<{ status: StatusItem; conversationIds: string[] }>
+  >(`/statuses/${encodeURIComponent(statusId)}/share`, {
+    method: 'POST',
+    body: { conversationIds },
+  });
+  return response.data;
+}
+
+export async function toggleStatusReaction(
+  statusId: string,
+  reacted?: boolean
+): Promise<{
   statusId: string;
   reactionCount: number;
   reactedByMe: boolean;
@@ -78,6 +170,7 @@ export async function toggleStatusReaction(statusId: string): Promise<{
     }>
   >(`/statuses/${encodeURIComponent(statusId)}/reaction`, {
     method: 'POST',
+    body: typeof reacted === 'boolean' ? { reacted } : {},
   });
   return response.data;
 }

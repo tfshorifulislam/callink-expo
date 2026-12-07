@@ -8,6 +8,10 @@ export function registerApiTokenGetter(getter: () => string | null): void {
   tokenGetter = getter;
 }
 
+export function getApiAccessToken(): string | null {
+  return tokenGetter?.() ?? null;
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;

@@ -73,9 +73,13 @@ export function NewChatModal({
               onClose();
               onSwitchToNewGroup();
             }}
-            style={[
+            style={({ pressed }) => [
               styles.groupShortcut,
-              { backgroundColor: theme.brandSoft, borderColor: theme.border },
+              {
+                backgroundColor: Brand.colors.primary,
+                borderColor: Brand.colors.primaryRing,
+              },
+              pressed && { opacity: 0.85 },
             ]}>
             <SymbolView
               name={{ ios: 'person.3.fill', android: 'groups', web: 'groups' }}

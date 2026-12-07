@@ -53,6 +53,7 @@ function ThemedRootLayout() {
 
 function RootNavigator() {
   const { isAuthenticated, isLoading } = useAuth();
+  const colorScheme = useColorScheme();
   const theme = useTheme();
   const [splashVisible, setSplashVisible] = useState(true);
 
@@ -61,8 +62,10 @@ function RootNavigator() {
   }, []);
 
   return (
-    <View style={styles.root}>
-      <StatusBar style={splashVisible ? 'light' : 'auto'} />
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <StatusBar
+        style={splashVisible ? 'light' : colorScheme === 'dark' ? 'light' : 'dark'}
+      />
       {isLoading ? (
         <View style={styles.loading} />
       ) : (

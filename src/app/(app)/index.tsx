@@ -308,27 +308,33 @@ export default function HomeScreen() {
   const displayAvatar = profile?.avatarUrl ?? session?.user.avatarUrl ?? null;
   const notificationsEnabled = profile?.settings?.soundsEnabled ?? true;
 
+  const isStatusFullscreen = activeTab === 'status';
+
   return (
     <SafeAreaView
       style={[styles.screen, { backgroundColor: theme.background }]}
       edges={['top', 'bottom']}>
       <View style={styles.workspace}>
-        <LeftNavRail
-          activeTab={activeTab}
-          unreadTotal={unreadTotal}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-          }}
-          onNewAction={() => {
-            if (activeTab === 'groups') setNewGroupOpen(true);
-            else setNewChatOpen(true);
-          }}
-        />
+        {!isStatusFullscreen ? (
+          <LeftNavRail
+            activeTab={activeTab}
+            unreadTotal={unreadTotal}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+            }}
+            onNewAction={() => {
+              if (activeTab === 'groups') setNewGroupOpen(true);
+              else setNewChatOpen(true);
+            }}
+          />
+        ) : null}
 
         <View style={[styles.mainPane, { backgroundColor: theme.background }]}>
           {activeTab === 'status' ? (
             <StatusPanel
               currentUserId={currentUserId}
+              chats={chats}
+              onBack={() => setActiveTab('chat')}
               onOpenChatWithUser={(userId) => void handleOpenUserChat({ id: userId })}
             />
           ) : activeTab === 'contacts' ? (
@@ -502,15 +508,17 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <BottomProfileBar
-        name={displayName}
-        username={displayUsername}
-        avatarUrl={displayAvatar}
-        online={socketOnline}
-        notificationsEnabled={notificationsEnabled}
-        onToggleNotifications={() => void handleToggleNotifications()}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+      {!isStatusFullscreen ? (
+        <BottomProfileBar
+          name={displayName}
+          username={displayUsername}
+          avatarUrl={displayAvatar}
+          online={socketOnline}
+          notificationsEnabled={notificationsEnabled}
+          onToggleNotifications={() => void handleToggleNotifications()}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      ) : null}
 
       {/* Conversation Menu Modal */}
       <Modal

@@ -16,7 +16,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'chat', label: 'Chat', ios: 'bubble.left.and.bubble.right.fill', android: 'chat' },
-  { id: 'status', label: 'Status', ios: 'sparkles', android: 'auto_awesome' },
+  { id: 'status', label: 'Status', ios: 'circle.dashed', android: 'donut_large' },
   { id: 'contacts', label: 'Contacts', ios: 'person.2.fill', android: 'people' },
   { id: 'groups', label: 'Groups', ios: 'person.3.fill', android: 'groups' },
   { id: 'favorites', label: 'Favorites', ios: 'star.fill', android: 'star' },
@@ -130,24 +130,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRightWidth: StyleSheet.hairlineWidth,
     justifyContent: 'space-between',
-    paddingBottom: 12,
-    paddingTop: 10,
+    paddingBottom: 14,
+    paddingTop: 18,
     width: 64,
   },
   brandWrap: {
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   divider: {
     height: 1,
-    marginVertical: 8,
+    marginVertical: 10,
     width: 30,
   },
   navList: {
     alignItems: 'center',
     flex: 1,
-    gap: 10,
-    paddingTop: 4,
+    gap: 12,
+    paddingTop: 8,
     width: '100%',
   },
   itemRow: {
