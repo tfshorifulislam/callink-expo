@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { GoogleIcon } from '@/components/brand/google-icon';
 import { Brand } from '@/constants/brand';
+import { useTheme } from '@/hooks/use-theme';
 
 type GoogleSignInButtonProps = {
   onPress: () => void;
@@ -14,6 +15,7 @@ export function GoogleSignInButton({
   loading = false,
   disabled = false,
 }: GoogleSignInButtonProps) {
+  const theme = useTheme();
   const isDisabled = disabled || loading;
 
   return (
@@ -21,20 +23,27 @@ export function GoogleSignInButton({
       accessibilityRole="button"
       accessibilityLabel="Continue with Google"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      android_ripple={{ color: '#E8EAED' }}
+      android_ripple={{ color: theme.backgroundSelected }}
       disabled={isDisabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        {
+          backgroundColor: theme.card,
+          borderColor: theme.border,
+          shadowColor: theme.text,
+        },
         isDisabled && styles.disabled,
         pressed && !isDisabled && styles.pressed,
       ]}>
       {loading ? (
-        <ActivityIndicator color={Brand.colors.googleBlue} size="small" />
+        <ActivityIndicator color={Brand.colors.primary} size="small" />
       ) : (
         <GoogleIcon size={20} />
       )}
-      <Text style={styles.label}>{loading ? 'Connecting…' : 'Continue with Google'}</Text>
+      <Text style={[styles.label, { color: theme.text }]}>
+        {loading ? 'Connecting…' : 'Continue with Google'}
+      </Text>
     </Pressable>
   );
 }
@@ -42,25 +51,21 @@ export function GoogleSignInButton({
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
-    backgroundColor: Brand.colors.googleSurface,
-    borderColor: Brand.colors.googleBorder,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    borderWidth: 1,
     elevation: 2,
     flexDirection: 'row',
     gap: 12,
-    height: 56,
+    height: 54,
     justifyContent: 'center',
     overflow: 'hidden',
     paddingHorizontal: 20,
-    shadowColor: Brand.colors.splashBackground,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
   },
   label: {
-    color: Brand.colors.googleText,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     letterSpacing: 0.1,
   },

@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   glow: {
-    backgroundColor: Brand.colors.primaryDark,
+    backgroundColor: Brand.colors.primary,
     borderRadius: 170,
     height: 340,
     left: '50%',
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     width: 340,
   },
   wordmark: {
-    color: '#FFFFFF',
+    color: '#F8FAFC',
     fontSize: 34,
     fontWeight: '700',
     left: 0,
@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
     top: '50%',
   },
   tagline: {
-    color: 'rgba(255, 255, 255, 0.62)',
+    color: '#CBD5E1',
     fontSize: 13,
     fontWeight: '500',
     left: 0,

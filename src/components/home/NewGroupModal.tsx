@@ -1,0 +1,260 @@
+import { SymbolView } from 'expo-symbols';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { Brand } from '@/constants/brand';
+import { useTheme } from '@/hooks/use-theme';
+import { createGroup } from '@/services/api/conversations.api';
+import { getContacts, searchUsers } from '@/services/api/users.api';
+import type { Chat, PublicUser } from '@/types/chat';
+import { AvatarBadge } from './AvatarBadge';
+
+type NewGroupModalProps = {
+  visible: boolean;
+  onClose: () => void;
+  onCreated: (group: Chat) => void;
+};
+
+export function NewGroupModal({ visible, onClose, onCreated }: NewGroupModalProps) {
+  const theme = useTheme();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [query, setQuery] = useState('');
+  const [users, setUsers] = useState<PublicUser[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    const trimmed = query.trim();
+    const timer = setTimeout(() => {
+      setLoading(true);
+      const req = trimmed ? searchUsers(trimmed, 25) : getContacts();
+      void req
+        .then((res) => setUsers(res))
+        .catch(() => setUsers([]))
+        .finally(() => setLoading(false));
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [query, visible]);
+
+  const toggleUser = (userId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  };
+
+  const handleCreate = async () => {
+    if (!name.trim() || selectedIds.size === 0 || creating) return;
+    setCreating(true);
+    try {
+      const group = await createGroup({
+        name: name.trim(),
+        description: description.trim() || undefined,
+        memberIds: Array.from(selectedIds),
+      });
+      setName('');
+      setDescription('');
+      setQuery('');
+      setSelectedIds(new Set());
+      onCreated(group);
+    } catch (err) {
+      Alert.alert(
+        'Could not create group',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}>
+          <View style={styles.header}>
+            <Text style={[styles.title, { color: theme.text }]}>New Group</Text>
+            <Pressable onPress={onClose} hitSlop={8}>
+              <SymbolView
+                name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                size={20}
+                tintColor={theme.textSecondary}
+              />
+            </Pressable>
+          </View>
+
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder="Group name"
+            placeholderTextColor={theme.textSecondary}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.backgroundElement,
+                borderColor: theme.border,
+                color: theme.text,
+              },
+            ]}
+          />
+
+          <TextInput
+            value={description}
+            onChangeText={setDescription}
+            placeholder="Description (optional)"
+            placeholderTextColor={theme.textSecondary}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.backgroundElement,
+                borderColor: theme.border,
+                color: theme.text,
+              },
+            ]}
+          />
+
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Add members by name or @username"
+            placeholderTextColor={theme.textSecondary}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.backgroundElement,
+                borderColor: theme.border,
+                color: theme.text,
+              },
+            ]}
+          />
+
+          {loading ? (
+            <ActivityIndicator color={Brand.colors.primary} style={{ marginVertical: 16 }} />
+          ) : (
+            <FlatList
+              data={users}
+              keyExtractor={(u) => u.id}
+              style={styles.list}
+              renderItem={({ item }) => {
+                const selected = selectedIds.has(item.id);
+                return (
+                  <Pressable
+                    onPress={() => toggleUser(item.id)}
+                    style={[
+                      styles.row,
+                      selected && { backgroundColor: theme.brandSoft },
+                    ]}>
+                    <AvatarBadge uri={item.avatarUrl} name={item.name} size={36} />
+                    <View style={styles.meta}>
+                      <Text numberOfLines={1} style={[styles.name, { color: theme.text }]}>
+                        {item.name}
+                      </Text>
+                      <Text numberOfLines={1} style={[styles.sub, { color: theme.textSecondary }]}>
+                        @{item.username}
+                      </Text>
+                    </View>
+                    <SymbolView
+                      name={{
+                        ios: selected ? 'checkmark.circle.fill' : 'circle',
+                        android: selected ? 'check_circle' : 'radio_button_unchecked',
+                        web: selected ? 'check_circle' : 'radio_button_unchecked',
+                      }}
+                      size={20}
+                      tintColor={selected ? Brand.colors.primaryRing : theme.textSecondary}
+                    />
+                  </Pressable>
+                );
+              }}
+            />
+          )}
+
+          <Pressable
+            disabled={!name.trim() || selectedIds.size === 0 || creating}
+            onPress={() => void handleCreate()}
+            style={[
+              styles.createBtn,
+              {
+                backgroundColor: Brand.colors.primary,
+                opacity: !name.trim() || selectedIds.size === 0 || creating ? 0.5 : 1,
+              },
+            ]}>
+            <Text style={styles.createBtnText}>
+              {creating
+                ? 'Creating…'
+                : `Create Group (${selectedIds.size} selected)`}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  card: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    gap: 10,
+    maxHeight: '85%',
+    padding: 16,
+  },
+  header: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  title: { fontSize: 18, fontWeight: '700' },
+  input: {
+    borderRadius: 12,
+    borderWidth: 1,
+    fontSize: 14,
+    height: 42,
+    paddingHorizontal: 12,
+  },
+  list: { maxHeight: 240 },
+  row: {
+    alignItems: 'center',
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  meta: { flex: 1 },
+  name: { fontSize: 14, fontWeight: '600' },
+  sub: { fontSize: 12 },
+  createBtn: {
+    alignItems: 'center',
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  createBtnText: {
+    color: Brand.colors.primaryForeground,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+});

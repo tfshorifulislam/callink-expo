@@ -35,7 +35,9 @@ export default function LoginScreen() {
               }}
             />
             {error ? (
-              <Text accessibilityLiveRegion="polite" style={styles.error}>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.error, { color: theme.error }]}>
                 {error}
               </Text>
             ) : null}

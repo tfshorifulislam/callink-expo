@@ -5,10 +5,11 @@ import { useCallback, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { CallinkSplash } from '@/components/splash/callink-splash';
-import { Brand } from '@/constants/brand';
+import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { ThemePreferenceProvider } from '@/providers/theme-preference-provider';
 
 if (Platform.OS !== 'web') {
   void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -16,10 +17,33 @@ if (Platform.OS !== 'web') {
 }
 
 export default function RootLayout() {
+  return (
+    <ThemePreferenceProvider>
+      <ThemedRootLayout />
+    </ThemePreferenceProvider>
+  );
+}
+
+function ThemedRootLayout() {
   const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const palette = isDark ? Colors.dark : Colors.light;
+
+  const navigationTheme = {
+    ...(isDark ? DarkTheme : DefaultTheme),
+    colors: {
+      ...(isDark ? DarkTheme.colors : DefaultTheme.colors),
+      primary: palette.primary,
+      background: palette.background,
+      card: palette.card,
+      text: palette.text,
+      border: palette.border,
+      notification: palette.primary,
+    },
+  };
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navigationTheme}>
       <AuthProvider>
         <RootNavigator />
       </AuthProvider>
@@ -53,6 +77,7 @@ function RootNavigator() {
           <Stack.Protected guard={!isAuthenticated}>
             <Stack.Screen name="login" />
           </Stack.Protected>
+          <Stack.Screen name="auth/callback" />
         </Stack>
       )}
       {splashVisible ? <CallinkSplash ready={!isLoading} onFinish={handleSplashFinish} /> : null}
@@ -63,10 +88,10 @@ function RootNavigator() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Brand.colors.splashBackground,
+    backgroundColor: Colors.dark.background,
   },
   loading: {
     flex: 1,
-    backgroundColor: Brand.colors.splashBackground,
+    backgroundColor: Colors.dark.background,
   },
 });

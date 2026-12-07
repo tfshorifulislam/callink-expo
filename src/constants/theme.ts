@@ -1,26 +1,37 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
 import '@/global.css';
 
 import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#273A48',
+    background: '#F8FAFC',
+    card: '#FFFFFF',
+    backgroundElement: '#F1F5F9',
+    backgroundSelected: '#E5E7EB',
+    textSecondary: '#64748B',
+    border: '#E5E7EB',
+    primary: '#BFD535',
+    primaryForeground: '#273A48',
+    brandSoft: '#F2F8D4',
+    error: '#DC2626',
+    bubbleIn: '#FFFFFF',
+    bubbleOut: '#E9F3C2',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F8FAFC',
+    background: '#17232C',
+    card: '#273A48',
+    backgroundElement: '#1F2D37',
+    backgroundSelected: '#2E4250',
+    textSecondary: '#CBD5E1',
+    border: '#3B4B58',
+    primary: '#BFD535',
+    primaryForeground: '#17232C',
+    brandSoft: '#2F3D21',
+    error: '#F87171',
+    bubbleIn: '#273A48',
+    bubbleOut: '#3A4A22',
   },
 } as const;
 
@@ -28,19 +39,15 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
+    sans: 'sans-serif',
     serif: 'serif',
-    rounded: 'normal',
+    rounded: 'sans-serif',
     mono: 'monospace',
   },
   web: {

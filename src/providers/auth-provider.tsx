@@ -1,15 +1,25 @@
+import * as Linking from 'expo-linking';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
 
-import { signInWithGoogle as requestGoogleSignIn } from '@/services/auth/google-auth';
+import { registerApiTokenGetter } from '@/services/api/client';
+import {
+  completeOAuthFromCallbackUrl,
+  fetchCurrentUser,
+  isAuthCallbackUrl,
+  logoutFromServer,
+  signInWithGoogle as requestGoogleSignIn,
+} from '@/services/auth/google-auth';
 import { clearStoredSession, loadStoredSession, saveStoredSession } from '@/services/auth/session';
+import { disconnectMobileSocket } from '@/services/socket';
 import type { AuthSession, AuthStatus } from '@/types/auth';
 import { AuthError } from '@/types/auth';
 
@@ -21,6 +31,7 @@ type AuthContextValue = {
   isSigningIn: boolean;
   error: string | null;
   signInWithGoogle: () => Promise<void>;
+  handleOAuthCallbackUrl: (url: string) => Promise<void>;
   signOut: () => Promise<void>;
   clearError: () => void;
 };
@@ -41,6 +52,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const signingInRef = useRef(false);
+  const handledCallbackUrlsRef = useRef<Set<string>>(new Set());
+  const accessTokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    accessTokenRef.current = session?.accessToken ?? null;
+  }, [session?.accessToken]);
+
+  useEffect(() => {
+    registerApiTokenGetter(() => accessTokenRef.current);
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -52,8 +75,37 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return;
         }
 
+        if (!storedSession) {
+          setSession(null);
+          setStatus('unauthenticated');
+          return;
+        }
+
         setSession(storedSession);
-        setStatus(storedSession ? 'authenticated' : 'unauthenticated');
+        setStatus('authenticated');
+
+        // Verify stored token against callink-server in background
+        try {
+          const { user } = await fetchCurrentUser(storedSession.accessToken);
+          if (!isMounted) return;
+          const refreshedSession: AuthSession = {
+            ...storedSession,
+            user,
+          };
+          await saveStoredSession(refreshedSession);
+          if (isMounted) {
+            setSession(refreshedSession);
+          }
+        } catch (verifyErr) {
+          if (!isMounted) return;
+          if (verifyErr instanceof AuthError && verifyErr.code === 'invalid_session') {
+            await clearStoredSession();
+            if (isMounted) {
+              setSession(null);
+              setStatus('unauthenticated');
+            }
+          }
+        }
       } catch {
         if (!isMounted) {
           return;
@@ -71,28 +123,83 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
+  const persistAndActivateSession = useCallback(async (nextSession: AuthSession) => {
+    await saveStoredSession(nextSession);
+    console.info('[CallinkAuth] Session persisted to SecureStore', {
+      userId: nextSession.user.id,
+    });
+    setSession(nextSession);
+    setStatus('authenticated');
+  }, []);
+
+  const handleOAuthCallbackUrl = useCallback(
+    async (url: string) => {
+      if (!isAuthCallbackUrl(url)) return;
+      if (signingInRef.current) return;
+      if (handledCallbackUrlsRef.current.has(url)) return;
+      handledCallbackUrlsRef.current.add(url);
+
+      signingInRef.current = true;
+      setError(null);
+      setIsSigningIn(true);
+      try {
+        console.info('[CallinkAuth] Completing OAuth from deep link callback');
+        const nextSession = await completeOAuthFromCallbackUrl(url);
+        await persistAndActivateSession(nextSession);
+      } catch (caught) {
+        if (caught instanceof AuthError && caught.code === 'cancelled') {
+          setError(null);
+        } else {
+          setError(getAuthErrorMessage(caught));
+        }
+      } finally {
+        signingInRef.current = false;
+        setIsSigningIn(false);
+      }
+    },
+    [persistAndActivateSession]
+  );
+
+  // Recover cold-start OAuth callback if Android recreated the activity during Custom Tabs
+  useEffect(() => {
+    if (status !== 'unauthenticated') return;
+    void Linking.getInitialURL()
+      .then((initialUrl) => {
+        if (isAuthCallbackUrl(initialUrl)) {
+          void handleOAuthCallbackUrl(initialUrl);
+        }
+      })
+      .catch(() => {});
+  }, [handleOAuthCallbackUrl, status]);
+
   const signInWithGoogle = useCallback(async () => {
+    if (signingInRef.current) return;
+    signingInRef.current = true;
     setError(null);
     setIsSigningIn(true);
 
     try {
       const nextSession = await requestGoogleSignIn();
-
-      await saveStoredSession(nextSession);
-
-      setSession(nextSession);
-      setStatus('authenticated');
+      await persistAndActivateSession(nextSession);
     } catch (caught) {
-      setError(getAuthErrorMessage(caught));
+      if (caught instanceof AuthError && caught.code === 'cancelled') {
+        setError(null);
+      } else {
+        setError(getAuthErrorMessage(caught));
+      }
     } finally {
+      signingInRef.current = false;
       setIsSigningIn(false);
     }
-  }, []);
+  }, [persistAndActivateSession]);
 
   const signOut = useCallback(async () => {
     setError(null);
+    const currentToken = session?.accessToken;
 
     try {
+      disconnectMobileSocket();
+      await logoutFromServer(currentToken);
       await clearStoredSession();
     } catch {
       setError(null);
@@ -100,7 +207,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSession(null);
       setStatus('unauthenticated');
     }
-  }, []);
+  }, [session?.accessToken]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -115,10 +222,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isSigningIn,
       error,
       signInWithGoogle,
+      handleOAuthCallbackUrl,
       signOut,
       clearError,
     }),
-    [status, session, isSigningIn, error, signInWithGoogle, signOut, clearError],
+    [
+      status,
+      session,
+      isSigningIn,
+      error,
+      signInWithGoogle,
+      handleOAuthCallbackUrl,
+      signOut,
+      clearError,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
