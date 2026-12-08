@@ -8,7 +8,12 @@
     "scheme": "callink",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Callink uses your camera for video calls.",
+        "NSMicrophoneUsageDescription": "Callink uses your microphone for audio and video calls.",
+        "UIBackgroundModes": ["audio"]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +23,9 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.tfshorifulislam2.callinkmobile"
+      "softwareKeyboardLayoutMode": "resize",
+      "package": "com.tfshorifulislam2.callinkmobile",
+       "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "server",
@@ -34,7 +41,16 @@
           "imageWidth": 156
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#BFD535",
+          "defaultChannel": "messages"
+        }
+      ],
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc"
     ],
     "experiments": {
       "typedRoutes": true,

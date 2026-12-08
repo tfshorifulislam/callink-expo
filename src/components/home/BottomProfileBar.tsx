@@ -1,9 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
-import { useThemePreference } from '@/providers/theme-preference-provider';
 import { AvatarBadge } from './AvatarBadge';
 
 type BottomProfileBarProps = {
@@ -26,8 +24,6 @@ export function BottomProfileBar({
   onOpenSettings,
 }: BottomProfileBarProps) {
   const theme = useTheme();
-  const colorScheme = useColorScheme();
-  const themePref = useThemePreference();
 
   return (
     <View
@@ -74,42 +70,6 @@ export function BottomProfileBar({
             }}
             size={18}
             tintColor={notificationsEnabled ? theme.text : theme.textSecondary}
-          />
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Toggle theme"
-          onPress={() => themePref?.toggleTheme()}
-          style={({ pressed }) => [
-            styles.iconBtn,
-            { backgroundColor: theme.backgroundElement },
-            pressed && styles.pressed,
-          ]}>
-          <SymbolView
-            name={{
-              ios: colorScheme === 'dark' ? 'sun.max.fill' : 'moon.fill',
-              android: colorScheme === 'dark' ? 'light_mode' : 'dark_mode',
-              web: colorScheme === 'dark' ? 'light_mode' : 'dark_mode',
-            }}
-            size={18}
-            tintColor={theme.text}
-          />
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          onPress={onOpenSettings}
-          style={({ pressed }) => [
-            styles.iconBtn,
-            { backgroundColor: theme.backgroundElement },
-            pressed && styles.pressed,
-          ]}>
-          <SymbolView
-            name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}
-            size={18}
-            tintColor={theme.text}
           />
         </Pressable>
       </View>

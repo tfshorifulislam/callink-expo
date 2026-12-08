@@ -61,6 +61,15 @@ export async function getContacts(): Promise<PublicUser[]> {
   return response.data;
 }
 
+export async function getUserByUsername(username: string): Promise<PublicUser> {
+  const cleaned = username.replace(/^@+/, '').trim();
+  const response = await apiRequest<DataResponse<PublicUser>>(
+    `/users/${encodeURIComponent(cleaned)}`,
+    { method: 'GET' }
+  );
+  return response.data;
+}
+
 export async function getBlockedUsers(): Promise<PublicUser[]> {
   const response = await apiRequest<DataResponse<PublicUser[]>>('/users/blocked', {
     method: 'GET',
@@ -80,4 +89,25 @@ export async function unblockUser(userId: string): Promise<void> {
     `/users/${encodeURIComponent(userId)}/block`,
     { method: 'DELETE' }
   );
+}
+
+export type PushPlatform = 'android' | 'ios' | 'web';
+
+export async function registerPushToken(
+  token: string,
+  platform: PushPlatform
+): Promise<void> {
+  await apiRequest<DataResponse<unknown>>('/users/push-token', {
+    method: 'POST',
+    body: { token, platform },
+    timeoutMs: 15_000,
+  });
+}
+
+export async function unregisterPushToken(token: string): Promise<void> {
+  await apiRequest<DataResponse<unknown>>('/users/push-token', {
+    method: 'DELETE',
+    body: { token },
+    timeoutMs: 5_000,
+  });
 }

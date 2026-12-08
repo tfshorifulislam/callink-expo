@@ -25,6 +25,28 @@ export const SOCKET_EVENTS = {
   TYPING_STOP: 'typing:stop',
   USER_ONLINE: 'user:online',
   USER_OFFLINE: 'user:offline',
+  CALL_INITIATE: 'call:initiate',
+  CALL_INCOMING: 'call:incoming',
+  CALL_RINGING: 'call:ringing',
+  CALL_ACCEPT: 'call:accept',
+  CALL_ACCEPTED: 'call:accepted',
+  CALL_REJECT: 'call:reject',
+  CALL_REJECTED: 'call:rejected',
+  CALL_CANCEL: 'call:cancel',
+  CALL_CANCELLED: 'call:cancelled',
+  CALL_BUSY: 'call:busy',
+  CALL_END: 'call:end',
+  CALL_ENDED: 'call:ended',
+  CALL_CONNECTED: 'call:connected',
+  CALL_PARTICIPANT_DISCONNECTED: 'call:participant-disconnected',
+  GROUP_CALL_START: 'group-call:start',
+  GROUP_CALL_INCOMING: 'group-call:incoming',
+  GROUP_CALL_JOIN: 'group-call:join',
+  GROUP_CALL_LEAVE: 'group-call:leave',
+  GROUP_CALL_END: 'group-call:end',
+  GROUP_CALL_PARTICIPANT_JOINED: 'group-call:participant-joined',
+  GROUP_CALL_PARTICIPANT_LEFT: 'group-call:participant-left',
+  GROUP_CALL_PARTICIPANT_UPDATE: 'group-call:participant-update',
 } as const;
 
 let socketInstance: Socket | null = null;
@@ -101,6 +123,45 @@ export function emitTyping(conversationId: string, isTyping: boolean): void {
     isTyping ? SOCKET_EVENTS.TYPING_START : SOCKET_EVENTS.TYPING_STOP,
     { conversationId }
   );
+}
+
+export type SocketAck<T = unknown> = {
+  ok: boolean;
+  data?: T;
+  error?: string;
+};
+
+export function emitWithAck<T = unknown>(
+  event: string,
+  payload: unknown,
+  timeoutMs = 20_000
+): Promise<SocketAck<T>> {
+  const socket = socketInstance;
+
+  if (!socket?.connected) {
+    return Promise.resolve({ ok: false, error: 'Socket not connected' });
+  }
+
+  return new Promise<SocketAck<T>>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok: false, error: 'Request timed out' });
+    }, timeoutMs);
+
+    socket.emit(event, payload, (response?: SocketAck<T>) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(response ?? { ok: false, error: 'Empty response' });
+    });
+  });
+}
+
+export function emitSocketEvent(event: string, payload?: unknown): void {
+  if (!socketInstance?.connected) return;
+  socketInstance.emit(event, payload);
 }
 
 export type SocketMessageNewHandler = (message: Message) => void;

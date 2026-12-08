@@ -28,6 +28,11 @@ import { Brand } from '@/constants/brand';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
 import {
+  loadCachedConversations,
+  saveCachedConversations,
+} from '@/services/cache/chat-cache';
+import { ApiError } from '@/services/api/client';
+import {
   archiveConversation,
   createConversation,
   deleteConversation,
@@ -60,6 +65,7 @@ export default function HomeScreen() {
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [socketOnline, setSocketOnline] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
 
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
@@ -77,43 +83,80 @@ export default function HomeScreen() {
         getMyProfile().catch(() => null),
       ]);
       setChats(convRes.items);
+      if (currentUserId) {
+        void saveCachedConversations(currentUserId, convRes.items);
+      }
       if (myProf) setProfile(myProf);
+      setIsOffline(false);
     } catch (err) {
-      setChatsError(
-        err instanceof Error ? err.message : 'Failed to load conversations'
-      );
-    } finally {
-      setLoadingChats(false);
-      setRefreshingChats(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void Promise.all([
-      listConversations({ page: 1, limit: 50 }),
-      getMyProfile().catch(() => null),
-    ])
-      .then(([convRes, myProf]) => {
-        if (!active) return;
-        setChats(convRes.items);
-        if (myProf) setProfile(myProf);
-        setChatsError(null);
-      })
-      .catch((err) => {
-        if (active) {
+      const isNetworkFailure =
+        err instanceof ApiError &&
+        (err.status === 0 || err.code === 'NETWORK_ERROR' || err.code === 'TIMEOUT');
+      if (isNetworkFailure) {
+        setIsOffline(true);
+      }
+      setChats((prev) => {
+        if (prev.length === 0 && !isNetworkFailure) {
           setChatsError(
             err instanceof Error ? err.message : 'Failed to load conversations'
           );
         }
-      })
-      .finally(() => {
-        if (active) setLoadingChats(false);
+        return prev;
       });
+    } finally {
+      setLoadingChats(false);
+      setRefreshingChats(false);
+    }
+  }, [currentUserId]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (currentUserId) {
+        const cached = await loadCachedConversations(currentUserId);
+        if (active && cached.length > 0) {
+          setChats(cached);
+          setLoadingChats(false);
+        }
+      }
+      try {
+        const [convRes, myProf] = await Promise.all([
+          listConversations({ page: 1, limit: 50 }),
+          getMyProfile().catch(() => null),
+        ]);
+        if (!active) return;
+        setChats(convRes.items);
+        if (currentUserId) {
+          void saveCachedConversations(currentUserId, convRes.items);
+        }
+        if (myProf) setProfile(myProf);
+        setChatsError(null);
+        setIsOffline(false);
+      } catch (err) {
+        if (!active) return;
+        const isNetworkFailure =
+          err instanceof ApiError &&
+          (err.status === 0 || err.code === 'NETWORK_ERROR' || err.code === 'TIMEOUT');
+        if (isNetworkFailure) {
+          setIsOffline(true);
+        } else {
+          setChats((prev) => {
+            if (prev.length === 0) {
+              setChatsError(
+                err instanceof Error ? err.message : 'Failed to load conversations'
+              );
+            }
+            return prev;
+          });
+        }
+      } finally {
+        if (active) setLoadingChats(false);
+      }
+    })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [currentUserId]);
 
   useEffect(() => {
     if (!currentUserId) return;
@@ -451,6 +494,23 @@ export default function HomeScreen() {
               </View>
 
               {/* Conversation List */}
+              {isOffline ? (
+                <View
+                  style={[
+                    styles.offlineBanner,
+                    { backgroundColor: theme.backgroundElement, borderBottomColor: theme.border },
+                  ]}>
+                  <SymbolView
+                    name={{ ios: 'wifi.slash', android: 'wifi_off', web: 'wifi_off' }}
+                    size={14}
+                    tintColor={theme.textSecondary}
+                  />
+                  <Text style={[styles.offlineText, { color: theme.textSecondary }]}>
+                    Offline — showing saved conversations
+                  </Text>
+                </View>
+              ) : null}
+
               {loadingChats && chats.length === 0 ? (
                 <View style={styles.centered}>
                   <ActivityIndicator color={Brand.colors.primary} />
@@ -663,14 +723,15 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingBottom: 10,
     paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingTop: 6,
   },
   convHeaderTop: {
     alignItems: 'center',
     flexDirection: 'row',
+    height: 40,
     justifyContent: 'space-between',
   },
-  convTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+  convTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, lineHeight: 24 },
   headerPlusBtn: {
     alignItems: 'center',
     borderRadius: 12,
@@ -713,6 +774,15 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
   emptySub: { fontSize: 13, textAlign: 'center' },
   errorText: { fontSize: 13, textAlign: 'center' },
+  offlineBanner: {
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  offlineText: { fontSize: 12, fontWeight: '600' },
   retryBtn: {
     borderRadius: 999,
     borderWidth: 1,

@@ -90,11 +90,29 @@ export type MessageReactionSummary = {
   reactedByMe: boolean;
 };
 
+export type EncryptedEnvelope = {
+  recipientUserId: string;
+  recipientDeviceId: number;
+  type: number;
+  body: string;
+};
+
 export type SharedStatusMetadata = {
   statusId: string;
   authorId: string;
   authorName: string;
   authorUsername: string;
+};
+
+export type EncryptedMediaDescriptor = {
+  keyBase64: string;
+  ivBase64: string;
+  sha256Base64: string;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  durationMs?: number;
+  waveform?: number[];
 };
 
 export type Message = {
@@ -106,11 +124,23 @@ export type Message = {
   content: string;
   messageType: MessageContentType;
   isEncrypted?: boolean;
+  encryptionVersion?: number | null;
+  senderDeviceId?: number | null;
+  encryptedEnvelopes?: EncryptedEnvelope[] | null;
+  decryptionError?: string | null;
+  decrypted?: boolean;
   reactions?: MessageReactionSummary[];
   isPinned?: boolean;
+  pinnedBy?: string | null;
+  pinnedAt?: string | null;
   isStarred?: boolean;
+  forwardedFromId?: string | null;
   isForwarded?: boolean;
   sharedStatus?: SharedStatusMetadata | null;
+  expiresAt?: string | null;
+  localAudioUrl?: string;
+  localPreviewUrl?: string;
+  encryptedMedia?: EncryptedMediaDescriptor | null;
   attachment?: {
     id: string;
     fileName: string;
@@ -123,6 +153,7 @@ export type Message = {
     mimeType: string;
     durationMs: number;
     byteSize: number;
+    waveform?: number[];
     url: string;
   } | null;
   status: MessageStatus;
@@ -142,6 +173,11 @@ export type SendMessageInput = {
   content: string;
   messageType?: MessageContentType;
   replyToId?: string;
+  isEncrypted?: boolean;
+  encryptionVersion?: number;
+  senderDeviceId?: number;
+  encryptedEnvelopes?: EncryptedEnvelope[];
+  attachmentToken?: string;
 };
 
 export type StatusType = 'text' | 'image' | 'video';

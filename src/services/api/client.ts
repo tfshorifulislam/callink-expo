@@ -1,11 +1,16 @@
 import { API_BASE_URL } from '@/constants/api';
 
-const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 45_000;
 
 let tokenGetter: (() => string | null) | null = null;
+let unauthorizedHandler: (() => void) | null = null;
 
 export function registerApiTokenGetter(getter: () => string | null): void {
   tokenGetter = getter;
+}
+
+export function registerUnauthorizedHandler(handler: () => void): void {
+  unauthorizedHandler = handler;
 }
 
 export function getApiAccessToken(): string | null {
@@ -27,6 +32,7 @@ export class ApiError extends Error {
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
+  timeoutMs?: number;
 };
 
 function buildUrl(
@@ -51,7 +57,14 @@ export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { body, query, headers: customHeaders, method = 'GET', ...rest } = options;
+  const {
+    body,
+    query,
+    headers: customHeaders,
+    method = 'GET',
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    ...rest
+  } = options;
   const headers = new Headers(customHeaders);
   headers.set('Accept', 'application/json');
 
@@ -73,7 +86,7 @@ export async function apiRequest<T>(
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(buildUrl(path, query), {
@@ -94,6 +107,12 @@ export async function apiRequest<T>(
       : null;
 
     if (!response.ok) {
+      if (
+        response.status === 401 ||
+        (response.status === 403 && payload?.code === 'ACCOUNT_INACTIVE')
+      ) {
+        unauthorizedHandler?.();
+      }
       throw new ApiError(
         payload?.message || `Request failed (${response.status})`,
         response.status,

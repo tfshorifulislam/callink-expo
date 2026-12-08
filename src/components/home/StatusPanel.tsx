@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { SymbolView } from 'expo-symbols';
@@ -7,6 +8,7 @@ import {
   Alert,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -20,10 +22,15 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   createImageStatus,
   createTextStatus,
+  createVideoStatus,
   deleteStatus,
   getPublicStatuses,
+  getVideoStatusQuota,
+  MAX_MOBILE_VIDEO_BYTES,
+  MAX_MOBILE_VIDEO_DURATION_SECONDS,
   resolveStatusMediaUrl,
   toggleStatusReaction,
+  type VideoStatusQuota,
 } from '@/services/api/statuses.api';
 import { getSocket, SOCKET_EVENTS } from '@/services/socket';
 import type { Chat, StatusItem } from '@/types/chat';
@@ -153,8 +160,25 @@ export function StatusPanel({
     fileName: string;
     mimeType: string;
   } | null>(null);
+  const [pickedVideo, setPickedVideo] = useState<{
+    uri: string;
+    fileName: string;
+    mimeType: string;
+    byteSize: number;
+    durationSeconds: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [videoQuota, setVideoQuota] = useState<VideoStatusQuota | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [posting, setPosting] = useState(false);
+
+  useEffect(() => {
+    if (!composerOpen) return;
+    void getVideoStatusQuota()
+      .then((q) => setVideoQuota(q))
+      .catch(() => {});
+  }, [composerOpen]);
 
   // Modals / menus
   const [shareTarget, setShareTarget] = useState<StatusItem | null>(null);
@@ -311,10 +335,11 @@ export function StatusPanel({
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
-      quality: 0.9,
+      quality: 0.75,
     });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
+    setPickedVideo(null);
     setPickedImage({
       uri: asset.uri,
       fileName: asset.fileName || `status-${Date.now()}.jpg`,
@@ -322,16 +347,101 @@ export function StatusPanel({
     });
   };
 
+  const handlePickVideo = async () => {
+    if (videoQuota && videoQuota.remaining <= 0) {
+      Alert.alert(
+        'Daily limit reached',
+        'Maximum 3 video statuses per 24 hours.'
+      );
+      return;
+    }
+
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(
+        'Permission required',
+        'Please allow photo library access to post a Video Status.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      allowsEditing: false,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+
+    const durationSeconds =
+      typeof asset.duration === 'number' && asset.duration > 0
+        ? Number((asset.duration / 1000).toFixed(2))
+        : 0;
+    if (durationSeconds <= 0) {
+      Alert.alert('Invalid video', 'Could not read video duration. Please pick another file.');
+      return;
+    }
+    if (durationSeconds > MAX_MOBILE_VIDEO_DURATION_SECONDS) {
+      Alert.alert(
+        'Video too long',
+        'Video duration cannot exceed 30 seconds.'
+      );
+      return;
+    }
+
+    let byteSize = asset.fileSize ?? 0;
+    if (!byteSize && Platform.OS !== 'web') {
+      try {
+        byteSize = new File(asset.uri).size ?? 0;
+      } catch {
+        byteSize = 0;
+      }
+    }
+    if (byteSize > MAX_MOBILE_VIDEO_BYTES) {
+      Alert.alert(
+        'Video too large',
+        'Video file size cannot exceed 30 MB.'
+      );
+      return;
+    }
+
+    setPickedImage(null);
+    setPickedVideo({
+      uri: asset.uri,
+      fileName: asset.fileName || `status-${Date.now()}.mp4`,
+      mimeType: asset.mimeType || 'video/mp4',
+      byteSize: Math.max(1, byteSize),
+      durationSeconds,
+      width: asset.width || 1080,
+      height: asset.height || 1920,
+    });
+  };
+
   const handlePublish = async () => {
     const trimmed = textContent.trim();
     if (posting) return;
-    if (!pickedImage && !trimmed) return;
+    if (!pickedImage && !pickedVideo && !trimmed) return;
 
     setPosting(true);
     setUploadProgress(0);
     try {
       let created: StatusItem;
-      if (pickedImage) {
+      if (pickedVideo) {
+        const videoRes = await createVideoStatus(
+          {
+            uri: pickedVideo.uri,
+            fileName: pickedVideo.fileName,
+            mimeType: pickedVideo.mimeType,
+            byteSize: pickedVideo.byteSize,
+            durationSeconds: pickedVideo.durationSeconds,
+            width: pickedVideo.width,
+            height: pickedVideo.height,
+            caption: trimmed || undefined,
+          },
+          (pct) => setUploadProgress(pct)
+        );
+        created = videoRes.status;
+        setVideoQuota(videoRes.quota);
+      } else if (pickedImage) {
         created = await createImageStatus(
           {
             uri: pickedImage.uri,
@@ -350,6 +460,7 @@ export function StatusPanel({
 
       setTextContent('');
       setPickedImage(null);
+      setPickedVideo(null);
       setUploadProgress(0);
       setComposerOpen(false);
       if (onlyMine) {
@@ -422,7 +533,8 @@ export function StatusPanel({
     ]);
   };
 
-  const maxChars = pickedImage ? MAX_IMAGE_CAPTION_LENGTH : MAX_TEXT_STATUS_LENGTH;
+  const isMediaMode = Boolean(pickedImage || pickedVideo);
+  const maxChars = isMediaMode ? MAX_IMAGE_CAPTION_LENGTH : MAX_TEXT_STATUS_LENGTH;
 
   return (
     <View style={styles.container}>
@@ -500,16 +612,6 @@ export function StatusPanel({
                 tintColor={Brand.colors.primaryForeground}
               />
               <Text style={styles.newBtnText}>New</Text>
-            </Pressable>
-            <Pressable
-              accessibilityLabel="Refresh statuses"
-              onPress={() => void fetchStatuses(onlyMine, true)}
-              style={styles.refreshBtn}>
-              <SymbolView
-                name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
-                size={18}
-                tintColor={theme.textSecondary}
-              />
             </Pressable>
           </View>
         </View>
@@ -683,18 +785,18 @@ export function StatusPanel({
                         <Text style={styles.railCount}>{item.reactionCount ?? 0}</Text>
                       </View>
 
-                      <Pressable
-                        accessibilityLabel={`Chat with ${item.author.name}`}
-                        onPress={() => {
-                          if (!isMine) onOpenChatWithUser(item.author.id);
-                        }}
-                        style={styles.circleActionBtn}>
-                        <SymbolView
-                          name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
-                          size={20}
-                          tintColor="#FFFFFF"
-                        />
-                      </Pressable>
+                      {!isMine && !onlyMine ? (
+                        <Pressable
+                          accessibilityLabel={`Chat with ${item.author.name}`}
+                          onPress={() => onOpenChatWithUser(item.author.id)}
+                          style={styles.circleActionBtn}>
+                          <SymbolView
+                            name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
+                            size={20}
+                            tintColor="#FFFFFF"
+                          />
+                        </Pressable>
+                      ) : null}
 
                       <Pressable
                         accessibilityLabel="Share status"
@@ -812,11 +914,41 @@ export function StatusPanel({
               </View>
             ) : null}
 
+            {pickedVideo ? (
+              <View
+                style={[
+                  styles.pickedVideoCard,
+                  { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                ]}>
+                <SymbolView
+                  name={{ ios: 'video.fill', android: 'videocam', web: 'videocam' }}
+                  size={24}
+                  tintColor={Brand.colors.primaryRing}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[styles.pickedVideoName, { color: theme.text }]}>
+                    {pickedVideo.fileName}
+                  </Text>
+                  <Text style={[styles.pickedVideoMeta, { color: theme.textSecondary }]}>
+                    {pickedVideo.durationSeconds}s ·{' '}
+                    {(pickedVideo.byteSize / (1024 * 1024)).toFixed(1)} MB
+                  </Text>
+                </View>
+                <Pressable onPress={() => setPickedVideo(null)} hitSlop={8}>
+                  <SymbolView
+                    name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                    size={18}
+                    tintColor={theme.textSecondary}
+                  />
+                </Pressable>
+              </View>
+            ) : null}
+
             <View
               style={[
                 styles.composerPreview,
-                !pickedImage && { backgroundColor: bgColor },
-                pickedImage && {
+                !isMediaMode && { backgroundColor: bgColor },
+                isMediaMode && {
                   backgroundColor: theme.backgroundElement,
                   minHeight: 76,
                 },
@@ -825,24 +957,24 @@ export function StatusPanel({
                 multiline
                 maxLength={maxChars}
                 placeholder={
-                  pickedImage ? 'Add a caption (optional)...' : "Share what's on your mind..."
+                  isMediaMode ? 'Add a caption (optional)...' : "Share what's on your mind..."
                 }
                 placeholderTextColor={
-                  pickedImage ? theme.textSecondary : 'rgba(255,255,255,0.65)'
+                  isMediaMode ? theme.textSecondary : 'rgba(255,255,255,0.65)'
                 }
                 value={textContent}
                 onChangeText={setTextContent}
                 style={[
                   styles.composerInput,
                   {
-                    color: pickedImage ? theme.text : getContrastTextColor(bgColor),
-                    minHeight: pickedImage ? 54 : 110,
+                    color: isMediaMode ? theme.text : getContrastTextColor(bgColor),
+                    minHeight: isMediaMode ? 54 : 110,
                   },
                 ]}
               />
             </View>
 
-            {!pickedImage ? (
+            {!isMediaMode ? (
               <View style={styles.swatchRow}>
                 {STATUS_BG_COLORS.map((s) => (
                   <Pressable
@@ -874,35 +1006,59 @@ export function StatusPanel({
             ) : null}
 
             <View style={styles.composerFooter}>
-              <Pressable
-                disabled={posting}
-                onPress={() => void handlePickImage()}
-                style={[
-                  styles.photoBtn,
-                  { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-                ]}>
-                <SymbolView
-                  name={{ ios: 'photo.fill', android: 'image', web: 'image' }}
-                  size={18}
-                  tintColor={Brand.colors.primaryRing}
-                />
-                <Text style={[styles.photoBtnText, { color: theme.text }]}>
-                  {pickedImage ? 'Change Photo' : 'Photo'}
-                </Text>
-              </Pressable>
+              <View style={styles.mediaBtns}>
+                <Pressable
+                  disabled={posting}
+                  onPress={() => void handlePickImage()}
+                  style={[
+                    styles.photoBtn,
+                    { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                  ]}>
+                  <SymbolView
+                    name={{ ios: 'photo.fill', android: 'image', web: 'image' }}
+                    size={16}
+                    tintColor={Brand.colors.primaryRing}
+                  />
+                  <Text style={[styles.photoBtnText, { color: theme.text }]}>
+                    {pickedImage ? 'Photo ✓' : 'Photo'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  disabled={posting || videoQuota?.remaining === 0}
+                  onPress={() => void handlePickVideo()}
+                  style={[
+                    styles.photoBtn,
+                    {
+                      backgroundColor: theme.backgroundElement,
+                      borderColor: theme.border,
+                      opacity: videoQuota?.remaining === 0 ? 0.45 : 1,
+                    },
+                  ]}>
+                  <SymbolView
+                    name={{ ios: 'video.fill', android: 'videocam', web: 'videocam' }}
+                    size={16}
+                    tintColor={Brand.colors.primaryRing}
+                  />
+                  <Text style={[styles.photoBtnText, { color: theme.text }]}>
+                    {pickedVideo ? 'Video ✓' : 'Video'}
+                    {videoQuota ? ` (${videoQuota.remaining}/${videoQuota.limit})` : ''}
+                  </Text>
+                </Pressable>
+              </View>
 
               <Text style={[styles.charCounter, { color: theme.textSecondary }]}>
-                {textContent.length} / {maxChars}
+                {textContent.length}/{maxChars}
               </Text>
 
               <Pressable
-                disabled={(!pickedImage && !textContent.trim()) || posting}
+                disabled={(!isMediaMode && !textContent.trim()) || posting}
                 onPress={() => void handlePublish()}
                 style={[
                   styles.publishBtn,
                   {
                     backgroundColor: Brand.colors.primary,
-                    opacity: (!pickedImage && !textContent.trim()) || posting ? 0.5 : 1,
+                    opacity: (!isMediaMode && !textContent.trim()) || posting ? 0.5 : 1,
                   },
                 ]}>
                 <Text style={styles.publishText}>
@@ -1200,4 +1356,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  pickedVideoCard: {
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  pickedVideoName: { fontSize: 13, fontWeight: '600' },
+  pickedVideoMeta: { fontSize: 11 },
+  mediaBtns: { alignItems: 'center', flexDirection: 'row', gap: 6 },
 });

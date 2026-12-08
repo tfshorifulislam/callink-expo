@@ -9,8 +9,13 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
+import { Platform } from 'react-native';
 
-import { registerApiTokenGetter } from '@/services/api/client';
+import {
+  registerApiTokenGetter,
+  registerUnauthorizedHandler,
+} from '@/services/api/client';
+import { clearUserChatCache } from '@/services/cache/chat-cache';
 import {
   completeOAuthFromCallbackUrl,
   fetchCurrentUser,
@@ -62,7 +67,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     registerApiTokenGetter(() => accessTokenRef.current);
-  }, []);
+    registerUnauthorizedHandler(() => {
+      const uid = session?.user.id;
+      accessTokenRef.current = null;
+      disconnectMobileSocket();
+      void clearStoredSession().catch(() => {});
+      if (uid) void clearUserChatCache(uid);
+      if (Platform.OS !== 'web') {
+        void import('@/services/notifications/push')
+          .then(({ forgetPushNotificationsAsync }) =>
+            forgetPushNotificationsAsync()
+          )
+          .catch(() => {});
+      }
+      setSession(null);
+      setStatus('unauthenticated');
+    });
+  }, [session?.user.id]);
 
   useEffect(() => {
     let isMounted = true;
@@ -81,6 +102,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return;
         }
 
+        accessTokenRef.current = storedSession.accessToken;
         setSession(storedSession);
         setStatus('authenticated');
 
@@ -128,6 +150,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     console.info('[CallinkAuth] Session persisted to SecureStore', {
       userId: nextSession.user.id,
     });
+    accessTokenRef.current = nextSession.accessToken;
     setSession(nextSession);
     setStatus('authenticated');
   }, []);
@@ -196,18 +219,33 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signOut = useCallback(async () => {
     setError(null);
     const currentToken = session?.accessToken;
+    const currentUid = session?.user.id;
 
     try {
+      if (Platform.OS !== 'web') {
+        try {
+          const { unregisterForPushNotificationsAsync } = await import(
+            '@/services/notifications/push'
+          );
+          await unregisterForPushNotificationsAsync();
+        } catch {
+          // Non-fatal: sign-out must complete even if push cleanup fails.
+        }
+      }
+      accessTokenRef.current = null;
       disconnectMobileSocket();
       await logoutFromServer(currentToken);
       await clearStoredSession();
+      if (currentUid) {
+        await clearUserChatCache(currentUid);
+      }
     } catch {
       setError(null);
     } finally {
       setSession(null);
       setStatus('unauthenticated');
     }
-  }, [session?.accessToken]);
+  }, [session?.accessToken, session?.user]);
 
   const clearError = useCallback(() => {
     setError(null);

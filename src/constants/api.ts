@@ -1,6 +1,8 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+export const PRODUCTION_BACKEND_ORIGIN = 'https://message-webapp-server.onrender.com';
+
 function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
   return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
@@ -10,6 +12,10 @@ function resolveDefaultApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL;
   if (envUrl && envUrl.trim().length > 0) {
     return normalizeBaseUrl(envUrl);
+  }
+
+  if (!__DEV__) {
+    return `${PRODUCTION_BACKEND_ORIGIN}/api`;
   }
 
   const hostUri = Constants.expoConfig?.hostUri;
@@ -34,11 +40,7 @@ function resolveSocketUrl(): string {
   if (envSocket && envSocket.trim().length > 0) {
     return envSocket.trim().replace(/\/+$/, '');
   }
-  const normalizedApi = API_BASE_URL.replace(/\/api$/i, '');
-  if (normalizedApi.includes('qbchat.vercel.app')) {
-    return 'https://message-webapp-server.onrender.com';
-  }
-  return normalizedApi;
+  return API_BASE_URL.replace(/\/api$/i, '');
 }
 
 export const SOCKET_URL = resolveSocketUrl();

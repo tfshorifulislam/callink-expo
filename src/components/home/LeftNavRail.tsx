@@ -131,16 +131,17 @@ const styles = StyleSheet.create({
     borderRightWidth: StyleSheet.hairlineWidth,
     justifyContent: 'space-between',
     paddingBottom: 14,
-    paddingTop: 18,
+    paddingTop: 6,
     width: 64,
   },
   brandWrap: {
     alignItems: 'center',
-    paddingVertical: 6,
+    height: 40,
+    justifyContent: 'center',
   },
   divider: {
     height: 1,
-    marginVertical: 10,
+    marginVertical: 8,
     width: 30,
   },
   navList: {
